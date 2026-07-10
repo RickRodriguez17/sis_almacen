@@ -16,15 +16,21 @@ class Dashboard extends Controller
         $titulo = 'Dashboard';
         $user = Auth::user();
 
-        $ventasHoy = Venta::whereDate('created_at', today())->sum('total_venta');
-        $cantidadVentasHoy = Venta::whereDate('created_at', today())->count();
+        $ventasHoy = Venta::whereDate('created_at', today())
+            ->where('estado', '!=', Venta::ESTADO_ANULADA)
+            ->sum('total_venta');
+        $cantidadVentasHoy = Venta::whereDate('created_at', today())
+            ->where('estado', '!=', Venta::ESTADO_ANULADA)
+            ->count();
         $ventasMes = Venta::whereMonth('created_at', now()->month)
             ->whereYear('created_at', now()->year)
+            ->where('estado', '!=', Venta::ESTADO_ANULADA)
             ->sum('total_venta');
         $totalProductos = Producto::where('activo', true)->count();
         $productosVendidosHoy = (int) DB::table('detalle_venta')
             ->join('ventas', 'ventas.id', '=', 'detalle_venta.venta_id')
             ->whereDate('ventas.created_at', today())
+            ->where('ventas.estado', '!=', Venta::ESTADO_ANULADA)
             ->sum('detalle_venta.cantidad');
 
         $stockBajo = Producto::with('categoria')
@@ -71,6 +77,7 @@ class Dashboard extends Controller
 
         $ventasUltimos7Dias = Venta::selectRaw('date(created_at) as fecha, SUM(total_venta) as total')
             ->where('created_at', '>=', now()->subDays(6)->startOfDay())
+            ->where('estado', '!=', Venta::ESTADO_ANULADA)
             ->groupBy('fecha')
             ->orderBy('fecha')
             ->get();

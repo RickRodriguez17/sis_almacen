@@ -68,11 +68,15 @@ class Reportes extends Controller
         $totales = $this->totalizarVentas($ventas);
 
         $porDia = $ventas->groupBy(fn ($v) => $v->created_at->toDateString())
-            ->map(fn ($g) => [
-                'fecha' => $g->first()->created_at->toDateString(),
-                'cantidad' => $g->count(),
-                'total' => round($g->sum('total_venta'), 2),
-            ])
+            ->map(function ($g) {
+                $validas = $g->reject(fn ($v) => $v->estado === Venta::ESTADO_ANULADA);
+
+                return [
+                    'fecha' => $g->first()->created_at->toDateString(),
+                    'cantidad' => $validas->count(),
+                    'total' => round($validas->sum('total_venta'), 2),
+                ];
+            })
             ->values();
 
         return view('modules.reportes.ventas_rango', [
@@ -157,6 +161,7 @@ class Reportes extends Controller
                 $desde.' 00:00:00',
                 $hasta.' 23:59:59',
             ])
+            ->where('estado', '!=', Venta::ESTADO_ANULADA)
             ->groupBy('fecha')
             ->orderBy('fecha')
             ->get();
@@ -325,10 +330,12 @@ class Reportes extends Controller
 
     protected function totalizarVentas($ventas): array
     {
+        $ventasValidas = $ventas->reject(fn ($v) => $v->estado === Venta::ESTADO_ANULADA);
+
         $totales = [
-            'cantidad' => $ventas->count(),
-            'total' => round($ventas->sum('total_venta'), 2),
-            'descuento' => round($ventas->sum('descuento'), 2),
+            'cantidad' => $ventasValidas->count(),
+            'total' => round($ventasValidas->sum('total_venta'), 2),
+            'descuento' => round($ventasValidas->sum('descuento'), 2),
             'efectivo' => 0,
             'tarjeta' => 0,
             'transferencia' => 0,
@@ -337,7 +344,7 @@ class Reportes extends Controller
             'otros' => 0,
         ];
 
-        foreach ($ventas as $v) {
+        foreach ($ventasValidas as $v) {
             $m = $v->metodo_pago;
             if (array_key_exists($m, $totales)) {
                 $totales[$m] += $v->total_venta;
